@@ -16,7 +16,7 @@ import { fetchUpstream, fetchUpstreamJson, pathSegment, type Upstream, type Upst
 import { branchCommit, pagesCommit } from './commits';
 import type { DocsSourcesConfig } from './config';
 import { markdownRecords } from './markdown';
-import { siteRecords, siteSubsections, splitSiteRecords, type SiteSubsection } from './site';
+import { siteRecords, siteSubsections, splitSiteRecords, type SiteSection } from './site';
 
 export interface DocsBuildDeps {
   fetch: FetchFn;
@@ -28,6 +28,7 @@ export interface DocsIndexArtifact {
   store: DocsStore;
   storeJson: string;
   indexJson: string;
+  warnings: string[]; // problems that degraded the index without losing content (e.g. a site record kept unsplit)
 }
 export interface RenderedArtifact {
   js: string;
@@ -46,7 +47,11 @@ function inputFor(response: UpstreamResponse, recordCount: number, commit: DocsI
   };
 }
 
-/** Fetch every input, build records, index them. Any failure throws; there is no partial build. */
+/**
+ * Fetch every input, build records, index them. Any failure throws; there is no partial build.
+ * A site record that cannot be split at its h3 sections is kept whole (all of its text is indexed)
+ * and reported in warnings.
+ */
 export async function buildDocsIndex(config: DocsSourcesConfig, deps: DocsBuildDeps): Promise<DocsIndexArtifact> {
   const docsSite: Upstream = {
     id: 'docs-site',
@@ -77,14 +82,15 @@ export async function buildDocsIndex(config: DocsSourcesConfig, deps: DocsBuildD
   const siteCommit = await pagesCommit(fetchDeps, config.site_repo);
   const flat = siteRecords(site.json, config.site_url);
   // Page HTML is read only for h3 structure; the text and provenance stay search.json's (no meta.inputs entry).
-  const subsectionsByPage = new Map<string, Map<string, SiteSubsection[]>>();
+  const warnings: string[] = [];
+  const subsectionsByPage = new Map<string, Map<string, SiteSection>>();
   for (const record of flat) {
     const page = record.id.slice('site:'.length).split('#')[0]!;
     if (subsectionsByPage.has(page)) continue;
     const response = await fetchUpstream(fetchDeps, docsSite, page.split('/').map(pathSegment).join('/'));
     subsectionsByPage.set(page, siteSubsections(response.body));
   }
-  add(site.response, splitSiteRecords(flat, subsectionsByPage, config.site_url), siteCommit);
+  add(site.response, splitSiteRecords(flat, subsectionsByPage, config.site_url, (message) => warnings.push(message)), siteCommit);
 
   for (const { repo, ref, files } of config.repos) {
     const commit = await branchCommit(fetchDeps, repo, ref);
@@ -113,7 +119,7 @@ export async function buildDocsIndex(config: DocsSourcesConfig, deps: DocsBuildD
   };
   const miniSearch = new MiniSearch<DocsRecord>(DOCS_INDEX_OPTIONS);
   miniSearch.addAll(records);
-  return { store, storeJson: JSON.stringify(store), indexJson: JSON.stringify(miniSearch) };
+  return { store, storeJson: JSON.stringify(store), indexJson: JSON.stringify(miniSearch), warnings };
 }
 
 export function renderArtifactModule(artifact: DocsIndexArtifact): RenderedArtifact {

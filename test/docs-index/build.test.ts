@@ -223,7 +223,7 @@ describe('buildDocsIndex', () => {
     let count = 0;
     for (const page of SITE_PAGES) {
       const html = readFileSync(join(DOCS_FIXTURES_DIR, 'seandavi.github.io', 'bioc-infrastructure', page), 'utf8');
-      for (const subsections of siteSubsections(html).values()) {
+      for (const { subsections } of siteSubsections(html).values()) {
         for (const { id, heading } of subsections) {
           const record = byId.get(`site:${page}#${id}`);
           expect(record, `${page}#${id}`).toBeDefined();
@@ -234,6 +234,29 @@ describe('buildDocsIndex', () => {
       }
     }
     expect(count).toBe(117);
+  });
+
+  it('builds the fixtures without warnings', async () => {
+    expect((await fixtureArtifact()).warnings).toEqual([]);
+  });
+
+  it('keeps an h2 record whole and warns, rather than failing, when an h3 cannot be placed in its text', async () => {
+    const routes = routesFor();
+    const page = SITE_URL + 'operations.html';
+    const html = readFileSync(fixtureFile(page), 'utf8').replace(
+      /(<section id="rollback-worker" class="level3">\s*<h3[^>]*>)Roll back the Worker(<\/h3>)/,
+      '$1Renamed since search.json$2\n<p>Added since search.json.</p>',
+    );
+    routes[page] = { status: 200, body: html };
+    const { store, warnings } = await buildFromFixtures(realConfig(), fixtureFetch(routes));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^site:operations\.html#runbooks: kept whole; subsection #rollback-worker/);
+    const ids = new Set(store.records.map((r) => r.id));
+    expect(ids.has('site:operations.html#rollback-worker')).toBe(false);
+    expect(ids.has('site:operations.html#deploy-worker')).toBe(false);
+    const runbooks = store.records.find((r) => r.id === 'site:operations.html#runbooks')!;
+    expect(runbooks.text).toContain('Roll back the Worker');
+    expect(runbooks.text).toContain('wrangler rollback');
   });
 
   it('rejects with not_found naming the page URL when a site page has no route', async () => {

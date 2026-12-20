@@ -144,14 +144,12 @@ describe('splitSiteRecords', () => {
     { id: 'one-a', heading: 'A' },
     { id: 'one-b', heading: 'B' },
   ]);
-  const split = (records: DocsRecord[], sections: ReturnType<typeof page>) => {
-    const warnings: string[] = [];
-    return { records: splitSiteRecords(records, sections, SITE, (m) => warnings.push(m)), warnings };
-  };
+  const split = (records: DocsRecord[], sections: ReturnType<typeof page>) => ({
+    records: splitSiteRecords(records, sections, SITE),
+  });
 
   it('splits a parent into its intro and one record per subsection', () => {
-    const { records: result, warnings } = split([parent], byPage);
-    expect(warnings).toEqual([]);
+    const { records: result } = split([parent], byPage);
     expect(result).toEqual([
       { ...parent, text: 'One\nintro' },
       {
@@ -201,14 +199,13 @@ describe('splitSiteRecords', () => {
 
   it('cuts at the first body line when search.json has no heading lines (empty section, as for ADRs)', () => {
     const headless: DocsRecord = { ...parent, section: '', text: 'intro\n\n\nalpha\nmore\n\nbeta' };
-    const { records: result, warnings } = split(
+    const { records: result } = split(
       [headless],
       page([
         { id: 'one-a', heading: 'A', firstLine: 'alpha' },
         { id: 'one-b', heading: 'B', firstLine: 'beta' },
       ]),
     );
-    expect(warnings).toEqual([]);
     expect(result.map((r) => [r.id, r.section, r.crumbs, r.text])).toEqual([
       ['site:p.html#one', '', ['Top'], 'intro'],
       ['site:p.html#one-a', 'A', ['Top', 'One'], 'alpha\nmore'],
@@ -223,25 +220,21 @@ describe('splitSiteRecords', () => {
   });
 
   it('falls back to the first body line when a headed text lacks a heading line', () => {
-    const { records: result, warnings } = split(
+    const { records: result } = split(
       [parent],
       page([
         { id: 'one-a', heading: 'A' },
         { id: 'one-b', heading: 'Renamed', firstLine: 'beta' },
       ]),
     );
-    expect(warnings).toEqual([]);
     expect(result.map((r) => r.text)).toEqual(['One\nintro', 'A\nalpha\nB', 'beta\nA']);
   });
 
-  it('keeps the record whole and warns, naming the record and subsection, when no anchor is found', () => {
-    const { records: result, warnings } = split([parent, other], page([{ id: 'zzz', heading: 'Nowhere', firstLine: 'nothing' }]));
-    expect(result).toEqual([parent, other]);
-    expect(result[0]).toBe(parent);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/^site:p\.html#one: kept whole; subsection #zzz \("Nowhere"\) not found/);
-    expect(warnings[0]).toContain('"Nowhere" or "nothing"');
-    expect(warnings[0]).toMatch(/re-record both with npm run docs:record/);
+  it('throws, naming the record, subsection and anchors, when no anchor is found', () => {
+    const run = () => split([parent, other], page([{ id: 'zzz', heading: 'Nowhere', firstLine: 'nothing' }]));
+    expect(run).toThrow(/^site:p\.html#one: subsection #zzz \("Nowhere"\) not found/);
+    expect(run).toThrow('"Nowhere" or "nothing"');
+    expect(run).toThrow(/re-record both with npm run docs:record/);
   });
 
   // Verbatim from the live site (Quarto 1.11.9, 2026-12-17): ADR 0020's Decision section, the first
@@ -255,9 +248,7 @@ describe('splitSiteRecords', () => {
     expect(flat[0]!.section).toBe('');
     expect(flat[0]!.text).not.toContain('Workers decide; they never carry large bytes');
 
-    const warnings: string[] = [];
-    const result = splitSiteRecords(flat, new Map([[pageHref, siteSubsections(html)]]), SITE, (m) => warnings.push(m));
-    expect(warnings).toEqual([]);
+    const result = splitSiteRecords(flat, new Map([[pageHref, siteSubsections(html)]]), SITE);
     expect(result.map((r) => r.id.split('#')[1])).toEqual([
       'decision',
       'workers-decide-they-never-carry-large-bytes',

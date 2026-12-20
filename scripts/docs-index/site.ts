@@ -131,15 +131,14 @@ export function siteSubsections(html: string): Map<string, SiteSection> {
  * headed shape the first body line is the fallback when a heading line is missing. Each cut is
  * searched for after the previous one (and after line 0 in the headed shape).
  *
- * When a subsection has no cut, the record is kept whole, so no text is lost, and warn is called
- * with the record id and the subsection (search.json and the page HTML may come from different
- * deploys, or Quarto changed its text). The record is then searchable at h2 granularity only.
+ * Throws Error naming the record id, the subsection id, its heading and the anchors looked for when a
+ * subsection has no cut (search.json and the page HTML may come from different deploys, or Quarto
+ * changed its text). There is no partial split: a build that can't place an h3 fails (issue #92).
  */
 export function splitSiteRecords(
   records: DocsRecord[],
   sectionsByPage: ReadonlyMap<string, ReadonlyMap<string, SiteSection>>,
   siteUrl: string,
-  warn: (message: string) => void,
 ): DocsRecord[] {
   return records.flatMap((record) => {
     if (record.source === 'repo') return [record];
@@ -160,12 +159,11 @@ export function splitSiteRecords(
         if (at !== -1) break;
       }
       if (at === -1) {
-        warn(
-          `${record.id}: kept whole; subsection #${sub.id} ("${sub.heading}") not found in its search.json text ` +
+        throw new Error(
+          `${record.id}: subsection #${sub.id} ("${sub.heading}") not found in its search.json text ` +
             `(looked for ${anchors.map((a) => JSON.stringify(a)).join(' or ') || 'nothing: it has no text'}). ` +
             'search.json and the page HTML may come from different site deploys; re-run, or re-record both with npm run docs:record',
         );
-        return [record];
       }
       cuts.push(at);
       from = at + 1;

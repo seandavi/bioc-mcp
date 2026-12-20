@@ -51,10 +51,6 @@ async function main(): Promise<void> {
     buildCommit: process.env.GITHUB_SHA ?? null,
     env: values.fixtures ? {} : { GITHUB_TOKEN: process.env.GITHUB_TOKEN },
   });
-  for (const warning of artifact.warnings) {
-    // GitHub Actions shows ::warning:: lines as annotations on the run.
-    console.warn(process.env.GITHUB_ACTIONS === 'true' ? `::warning title=docs index::${warning}` : `docs index: warning: ${warning}`);
-  }
   const rendered = renderArtifactModule(artifact);
   await writeArtifactModule(outDir, rendered, config.max_artifact_bytes);
   console.log(

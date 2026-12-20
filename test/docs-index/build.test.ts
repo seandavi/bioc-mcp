@@ -236,11 +236,7 @@ describe('buildDocsIndex', () => {
     expect(count).toBe(117);
   });
 
-  it('builds the fixtures without warnings', async () => {
-    expect((await fixtureArtifact()).warnings).toEqual([]);
-  });
-
-  it('keeps an h2 record whole and warns, rather than failing, when an h3 cannot be placed in its text', async () => {
+  it('fails the build, naming the record and subsection, when an h3 cannot be placed in its text', async () => {
     const routes = routesFor();
     const page = SITE_URL + 'operations.html';
     const html = readFileSync(fixtureFile(page), 'utf8').replace(
@@ -248,15 +244,9 @@ describe('buildDocsIndex', () => {
       '$1Renamed since search.json$2\n<p>Added since search.json.</p>',
     );
     routes[page] = { status: 200, body: html };
-    const { store, warnings } = await buildFromFixtures(realConfig(), fixtureFetch(routes));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/^site:operations\.html#runbooks: kept whole; subsection #rollback-worker/);
-    const ids = new Set(store.records.map((r) => r.id));
-    expect(ids.has('site:operations.html#rollback-worker')).toBe(false);
-    expect(ids.has('site:operations.html#deploy-worker')).toBe(false);
-    const runbooks = store.records.find((r) => r.id === 'site:operations.html#runbooks')!;
-    expect(runbooks.text).toContain('Roll back the Worker');
-    expect(runbooks.text).toContain('wrangler rollback');
+    await expect(buildFromFixtures(realConfig(), fixtureFetch(routes))).rejects.toThrow(
+      /^site:operations\.html#runbooks: subsection #rollback-worker \("Renamed since search\.json"\) not found/,
+    );
   });
 
   it('rejects with not_found naming the page URL when a site page has no route', async () => {

@@ -45,6 +45,7 @@ docs/deploy.md        deploy runbook: secrets, first deploy, dispatch, usage que
 test/
   fixtures/<upstream>/  recorded upstream responses
   fixtures/docs/<host>/<path>  recorded docs inputs, one file per URL
+  fixtures/docs-shapes/  verbatim excerpts of live docs pages in shapes the recorded inputs lack
 ```
 
 ## Rules
@@ -70,8 +71,10 @@ test/
   (default 2 MiB) and fails with `upstream_error`.
 - The docs index is built, never fetched at runtime: `scripts/build-docs-index.ts` reads
   `docs-sources.yaml`, and the Worker imports the result from `generated/`. The build also fetches each
-  site page's HTML, only to split h2 records at their h3 headings; those fixtures sit next to
-  `search.json` and are not `meta.inputs` entries. It also records each
+  site page's HTML, only to split h2 records at their h3 sections; those fixtures sit next to
+  `search.json` and are not `meta.inputs` entries. The split cuts search.json text at the h3's heading
+  line, or at its first body line on pages whose search.json has no heading lines (the ADRs); when
+  neither is found the h2 record is kept whole and the build prints a warning instead of failing. It also records each
   input's source commit (a repo's branch head; the site's live Pages deployment) through the GitHub
   adapter; those responses are fixtures under `test/fixtures/docs/api.github.com/`. Adding a docs source
   means editing `docs-sources.yaml`, running `npm run docs:record`, and committing the new
